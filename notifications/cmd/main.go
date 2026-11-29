@@ -6,12 +6,16 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/BoaglioFranco/casita/notifications/internal/auth"
 	"github.com/BoaglioFranco/casita/notifications/internal/database"
 	"github.com/BoaglioFranco/casita/notifications/internal/migrations"
+	"github.com/BoaglioFranco/casita/notifications/internal/schedules"
 	"github.com/BoaglioFranco/casita/notifications/internal/subscriptions"
 	"github.com/gin-gonic/gin"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
 )
 
 func main() {
@@ -38,6 +42,22 @@ func main() {
 	if err := migrations.Up(databaseURL); err != nil {
 		log.Fatalf("failed to migrate database: %v", err)
 	}
+
+	gormDB, err := gorm.Open(postgres.Open(databaseURL), &gorm.Config{})
+	if err != nil {
+		log.Fatalf("failed to initialize GORM: %v", err)
+	}
+	sqlDB, err := gormDB.DB()
+	if err != nil {
+		log.Fatalf("failed to get GORM connection pool: %v", err)
+	}
+	defer sqlDB.Close()
+	sqlDB.SetMaxOpenConns(10)
+	sqlDB.SetMaxIdleConns(5)
+	sqlDB.SetConnMaxLifetime(30 * time.Minute)
+
+	scheduleService := schedules.NewScheduleService(gormDB)
+	_ = scheduleService // TODO: Connect the schedule service to the scheduler.
 
 	router := gin.Default()
 
