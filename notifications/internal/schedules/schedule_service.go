@@ -2,6 +2,7 @@ package schedules
 
 import (
 	"context"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -10,13 +11,17 @@ import (
 
 type ScheduleService struct {
 	scheduleStore *ScheduleStore
+	logger        *slog.Logger
 }
 
-func NewScheduleService(db *gorm.DB) *ScheduleService {
-	return &ScheduleService{scheduleStore: NewScheduleStore(db)}
+func NewScheduleService(db *gorm.DB, logger *slog.Logger) *ScheduleService {
+	return &ScheduleService{
+		scheduleStore: NewScheduleStore(db),
+		logger:        logger.With("component", "scheduler"),
+	}
 }
 
-func (service *ScheduleService) PopulateOccurrences(ctx context.Context) error {
+func (service *ScheduleService) populateOccurrences(ctx context.Context) error {
 	startDate := time.Now()
 	endDate := startDate.Add(time.Hour * 24 * 7)
 
@@ -41,4 +46,27 @@ func (service *ScheduleService) PopulateOccurrences(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+func (service *ScheduleService) Run(ctx context.Context) {
+	service.logger.InfoContext(ctx, "scheduler started")
+	defer service.logger.InfoContext(ctx, "scheduler stopped")
+
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+		if err := service.populateOccurrences(ctx); err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			service.logger.ErrorContext(ctx, "schedule population failed", "error", err)
+		}
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Hour):
+		}
+	}
 }
