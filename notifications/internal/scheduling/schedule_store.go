@@ -1,4 +1,4 @@
-package schedules
+package scheduling
 
 import (
 	"context"
@@ -32,16 +32,16 @@ func (store *ScheduleStore) GetSchedulesByDate(ctx context.Context, lowerLimit, 
 }
 
 func (store *ScheduleStore) SaveOccurrences(ctx context.Context, occurrences ...Occurrence) error {
-	jobs := make([]NotificationJob, len(occurrences))
+	jobs := make([]Job, len(occurrences))
 	for i, occurrence := range occurrences {
-		jobs[i] = NotificationJob{
+		jobs[i] = Job{
 			ScheduleID:      occurrence.ScheduleID,
 			ScheduleVersion: occurrence.ScheduleVersion,
 			RunsAt:          occurrence.RunsAt,
 		}
 	}
 
-	err := gorm.G[NotificationJob](store.db, clause.OnConflict{DoNothing: true}).CreateInBatches(ctx, &jobs, 200)
+	err := gorm.G[Job](store.db, clause.OnConflict{DoNothing: true}).CreateInBatches(ctx, &jobs, 200)
 	if err != nil {
 		return err
 	}

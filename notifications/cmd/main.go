@@ -14,7 +14,7 @@ import (
 	"github.com/BoaglioFranco/casita/notifications/internal/auth"
 	"github.com/BoaglioFranco/casita/notifications/internal/database"
 	"github.com/BoaglioFranco/casita/notifications/internal/migrations"
-	"github.com/BoaglioFranco/casita/notifications/internal/schedules"
+	"github.com/BoaglioFranco/casita/notifications/internal/scheduling"
 	"github.com/BoaglioFranco/casita/notifications/internal/subscriptions"
 	"github.com/gin-gonic/gin"
 	"gorm.io/driver/postgres"
@@ -68,7 +68,7 @@ func main() {
 	sqlDB.SetMaxIdleConns(5)
 	sqlDB.SetConnMaxLifetime(30 * time.Minute)
 
-	scheduleService := schedules.NewScheduleService(gormDB, logger)
+	scheduleService := scheduling.NewScheduleService(gormDB, logger)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 

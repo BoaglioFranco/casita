@@ -1,7 +1,8 @@
-package jobs
+package scheduling
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"gorm.io/gorm"
@@ -20,4 +21,8 @@ func NewJobService(db *gorm.DB, logger *slog.Logger) *JobService {
 }
 
 func (service *JobService) Run(ctx context.Context) {
+}
+
+func (service *JobService) populateDeliveries(ctx context.Context) error {
+	return errors.New("populateDeliveries is not implemented")
 }

@@ -6,7 +6,7 @@ type: research
 created: 2026-11-30
 files:
   - api/internal/notifications/notification_service.go
-  - notifications/internal/schedules/schedule_service.go
+  - notifications/internal/scheduling/schedule_service.go
 ---
 
 # Explore distributed tracing with OpenTelemetry

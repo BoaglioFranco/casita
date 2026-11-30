@@ -1,10 +1,18 @@
-package schedules
+package scheduling
 
 import (
 	"time"
 
+	"github.com/BoaglioFranco/casita/notifications/internal/subscriptions"
 	"github.com/google/uuid"
 )
+
+type ScheduleRecipient struct {
+	ScheduleID uuid.UUID `gorm:"primaryKey"`
+	UserID     uuid.UUID `gorm:"primaryKey"`
+
+	PushSubscriptions []subscriptions.PushSubscription `gorm:"foreignKey:UserID;references:UserID"`
+}
 
 type Schedule struct {
 	ScheduleID            uuid.UUID `gorm:"primaryKey"`
@@ -14,6 +22,7 @@ type Schedule struct {
 	RecurrenceRule        *string
 	ReminderOffsetMinutes int
 	NotificationID        uuid.UUID
+	Recipients            []ScheduleRecipient `gorm:"foreignKey:ScheduleID;references:ScheduleID"`
 }
 
 func (Schedule) TableName() string {
@@ -25,20 +34,4 @@ type Occurrence struct {
 	ScheduleID      uuid.UUID
 	ScheduleVersion int
 	NotificationID  uuid.UUID
-}
-
-type JobStatus string
-
-const (
-	JobPending   JobStatus = "pending"
-	JobExpanded  JobStatus = "expanded"
-	JobCancelled JobStatus = "cancelled"
-)
-
-type NotificationJob struct {
-	ID              uuid.UUID `gorm:"type:uuid;default:uuidv7()"`
-	ScheduleID      uuid.UUID
-	ScheduleVersion int
-	RunsAt          time.Time
-	Status          JobStatus `gorm:"default:pending"`
 }

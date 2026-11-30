@@ -1,4 +1,4 @@
-package schedules
+package scheduling
 
 import (
 	"context"
