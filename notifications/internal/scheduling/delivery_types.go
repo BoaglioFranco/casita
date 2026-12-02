@@ -3,6 +3,7 @@ package scheduling
 import (
 	"time"
 
+	"github.com/BoaglioFranco/casita/notifications/internal/subscriptions"
 	"github.com/google/uuid"
 )
 
@@ -25,6 +26,8 @@ type Delivery struct {
 	LastError          *string
 	ClaimToken         *uuid.UUID
 	ClaimedUntil       *time.Time
+	Job                Job
+	PushSubscription   subscriptions.PushSubscription
 }
 
 func (Delivery) TableName() string {

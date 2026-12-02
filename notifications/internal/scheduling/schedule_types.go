@@ -26,6 +26,7 @@ type Schedule struct {
 	RecurrenceRule        *string
 	ReminderOffsetMinutes int
 	NotificationID        uuid.UUID
+	Notification          Notification
 	Recipients            []ScheduleRecipient `gorm:"foreignKey:ScheduleID;references:ScheduleID"`
 }
 
