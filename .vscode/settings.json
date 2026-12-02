@@ -9,6 +9,16 @@
   "goPgFormat.matchSpacing": true,
   "goPgFormat.pgFormatPath": "/home/franco/.local/share/pgformatter-5.10/pg_format",
   "goPgFormat.addTabs": 1,
+  "go.formatTool": "custom",
+  "go.alternateTools": {
+    "customFormatter": "golines"
+  },
+  "go.formatFlags": ["--max-len=100"],
+  "[go]": {
+    "editor.defaultFormatter": "golang.go",
+    "editor.formatOnSave": true,
+    "editor.formatOnSaveMode": "file"
+  },
   "files.associations": {
     "*.sql": "sql"
   },

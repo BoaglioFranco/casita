@@ -7,27 +7,27 @@ import (
 	"github.com/teambition/rrule-go"
 )
 
-// Expand returns reminders due in [lowerLimit, upperLimit).
-func (schedule Schedule) Expand(lowerLimit time.Time, upperLimit time.Time) ([]Occurrence, error) {
+// Expand returns pending jobs due in [lowerLimit, upperLimit).
+func (schedule Schedule) Expand(lowerLimit time.Time, upperLimit time.Time) ([]Job, error) {
 	if upperLimit.Before(lowerLimit) {
 		return nil, errors.New("upper limit must not be before lower limit")
 	}
-	occurrences := make([]Occurrence, 0)
+	jobs := make([]Job, 0)
 	if lowerLimit.Equal(upperLimit) {
-		return occurrences, nil
+		return jobs, nil
 	}
 
 	if schedule.RecurrenceRule == nil {
 		if isWithinTimeframe(reminderTime(schedule), lowerLimit, upperLimit) {
-			occ := Occurrence{
+			job := Job{
 				ScheduleID:      schedule.ScheduleID,
 				ScheduleVersion: schedule.ScheduleVersion,
-				NotificationID:  schedule.NotificationID,
 				RunsAt:          reminderTime(schedule),
+				Status:          JobPending,
 			}
-			occurrences = append(occurrences, occ)
+			jobs = append(jobs, job)
 		}
-		return occurrences, nil
+		return jobs, nil
 	}
 	options, err := rrule.StrToROption(*schedule.RecurrenceRule)
 	if err != nil {
@@ -44,15 +44,15 @@ func (schedule Schedule) Expand(lowerLimit time.Time, upperLimit time.Time) ([]O
 	for _, date := range dates {
 		notificationTime := date.Add(-offset)
 		if isWithinTimeframe(notificationTime, lowerLimit, upperLimit) {
-			occurrences = append(occurrences, Occurrence{
+			jobs = append(jobs, Job{
 				ScheduleID:      schedule.ScheduleID,
 				ScheduleVersion: schedule.ScheduleVersion,
-				NotificationID:  schedule.NotificationID,
 				RunsAt:          notificationTime,
+				Status:          JobPending,
 			})
 		}
 	}
-	return occurrences, nil
+	return jobs, nil
 }
 
 func reminderTime(s Schedule) time.Time {

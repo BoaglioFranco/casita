@@ -14,6 +14,10 @@ type ScheduleRecipient struct {
 	PushSubscriptions []subscriptions.PushSubscription `gorm:"foreignKey:UserID;references:UserID"`
 }
 
+func (ScheduleRecipient) TableName() string {
+	return "notification_schedule_recipients"
+}
+
 type Schedule struct {
 	ScheduleID            uuid.UUID `gorm:"primaryKey"`
 	ScheduleVersion       int
@@ -27,11 +31,4 @@ type Schedule struct {
 
 func (Schedule) TableName() string {
 	return "notification_schedules"
-}
-
-type Occurrence struct {
-	RunsAt          time.Time
-	ScheduleID      uuid.UUID
-	ScheduleVersion int
-	NotificationID  uuid.UUID
 }

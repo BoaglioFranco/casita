@@ -20,6 +20,7 @@ type Job struct {
 	ScheduleVersion int
 	RunsAt          time.Time
 	Status          JobStatus `gorm:"default:pending"`
+	Schedule        Schedule  `gorm:"foreignKey:ScheduleID;references:ScheduleID"`
 }
 
 func (Job) TableName() string {

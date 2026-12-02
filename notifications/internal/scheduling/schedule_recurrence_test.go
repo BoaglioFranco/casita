@@ -47,14 +47,17 @@ func TestScheduleExpand(t *testing.T) {
 				return
 			}
 			if len(got) != len(tc.want) {
-				t.Fatalf("got %d occurrences, want %d: %v", len(got), len(tc.want), got)
+				t.Fatalf("got %d jobs, want %d: %v", len(got), len(tc.want), got)
 			}
-			for i, occurrence := range got {
-				if !occurrence.RunsAt.Equal(tc.want[i]) || occurrence.RunsAt.Location() != time.UTC {
-					t.Errorf("time=%v, want=%v in UTC", occurrence.RunsAt, tc.want[i])
+			for i, job := range got {
+				if !job.RunsAt.Equal(tc.want[i]) || job.RunsAt.Location() != time.UTC {
+					t.Errorf("time=%v, want=%v in UTC", job.RunsAt, tc.want[i])
 				}
-				if occurrence.ScheduleID != schedule.ScheduleID || occurrence.ScheduleVersion != schedule.ScheduleVersion || occurrence.NotificationID != schedule.NotificationID {
+				if job.ScheduleID != schedule.ScheduleID || job.ScheduleVersion != schedule.ScheduleVersion {
 					t.Error("schedule metadata not preserved")
+				}
+				if job.ID != uuid.Nil || job.Status != JobPending {
+					t.Error("expected a pending job without a generated ID")
 				}
 			}
 		})

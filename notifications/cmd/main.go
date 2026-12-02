@@ -68,14 +68,13 @@ func main() {
 	sqlDB.SetMaxIdleConns(5)
 	sqlDB.SetConnMaxLifetime(30 * time.Minute)
 
-	scheduleService := scheduling.NewScheduleService(gormDB, logger)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	schedulerDone := make(chan struct{})
 	go func() {
 		defer close(schedulerDone)
-		scheduleService.Run(ctx)
+		scheduling.Run(ctx, gormDB, logger)
 	}()
 
 	router := gin.Default()

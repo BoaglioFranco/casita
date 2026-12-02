@@ -10,36 +10,36 @@ import (
 )
 
 type ScheduleService struct {
-	scheduleStore *ScheduleStore
-	logger        *slog.Logger
+	store  *Store
+	logger *slog.Logger
 }
 
 func NewScheduleService(db *gorm.DB, logger *slog.Logger) *ScheduleService {
 	return &ScheduleService{
-		scheduleStore: NewScheduleStore(db),
-		logger:        logger.With("component", "scheduler"),
+		store:  NewStore(db),
+		logger: logger.With("component", "scheduler"),
 	}
 }
 
-func (service *ScheduleService) populateOccurrences(ctx context.Context) error {
+func (service *ScheduleService) populateJobs(ctx context.Context) error {
 	startDate := time.Now()
 	endDate := startDate.Add(time.Hour * 24 * 7)
 
-	schedules, err := service.scheduleStore.GetSchedulesByDate(ctx, startDate, endDate)
+	schedules, err := service.store.GetSchedulesByDate(ctx, startDate, endDate)
 	if err != nil {
 		return err
 	}
-	occurrences := make([]Occurrence, 0)
+	jobs := make([]Job, 0)
 	for _, s := range schedules {
-		schOcc, err := s.Expand(startDate, endDate)
+		scheduleJobs, err := s.Expand(startDate, endDate)
 		if err != nil {
 			return err
 		}
 
-		occurrences = slices.Concat(occurrences, schOcc)
+		jobs = slices.Concat(jobs, scheduleJobs)
 	}
-	if len(occurrences) > 0 {
-		err = service.scheduleStore.SaveOccurrences(ctx, occurrences...)
+	if len(jobs) > 0 {
+		err = service.store.SaveJobs(ctx, jobs...)
 		if err != nil {
 			return err
 		}
@@ -56,7 +56,7 @@ func (service *ScheduleService) Run(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if err := service.populateOccurrences(ctx); err != nil {
+		if err := service.populateJobs(ctx); err != nil {
 			if ctx.Err() != nil {
 				return
 			}

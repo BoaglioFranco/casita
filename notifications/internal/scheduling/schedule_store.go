@@ -5,18 +5,9 @@ import (
 	"time"
 
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
-type ScheduleStore struct {
-	db *gorm.DB
-}
-
-func NewScheduleStore(db *gorm.DB) *ScheduleStore {
-	return &ScheduleStore{db: db}
-}
-
-func (store *ScheduleStore) GetSchedulesByDate(ctx context.Context, lowerLimit, upperLimit time.Time) ([]Schedule, error) {
+func (store *Store) GetSchedulesByDate(ctx context.Context, lowerLimit, upperLimit time.Time) ([]Schedule, error) {
 	schedules, err := gorm.G[Schedule](store.db).
 		Where("deleted = ?", false).
 		Where(`(recurrence_rule IS NOT NULL OR (
@@ -29,21 +20,4 @@ func (store *ScheduleStore) GetSchedulesByDate(ctx context.Context, lowerLimit, 
 		return nil, err
 	}
 	return schedules, nil
-}
-
-func (store *ScheduleStore) SaveOccurrences(ctx context.Context, occurrences ...Occurrence) error {
-	jobs := make([]Job, len(occurrences))
-	for i, occurrence := range occurrences {
-		jobs[i] = Job{
-			ScheduleID:      occurrence.ScheduleID,
-			ScheduleVersion: occurrence.ScheduleVersion,
-			RunsAt:          occurrence.RunsAt,
-		}
-	}
-
-	err := gorm.G[Job](store.db, clause.OnConflict{DoNothing: true}).CreateInBatches(ctx, &jobs, 200)
-	if err != nil {
-		return err
-	}
-	return nil
 }

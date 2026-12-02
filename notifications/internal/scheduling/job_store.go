@@ -2,21 +2,52 @@ package scheduling
 
 import (
 	"context"
+	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
-type JobStore struct {
-	db *gorm.DB
+func (store *Store) GetDueJobs(ctx context.Context) ([]Job, error) {
+	jobs, err := gorm.G[Job](store.db, clause.Locking{
+		Strength: clause.LockingStrengthUpdate,
+		Options:  clause.LockingOptionsSkipLocked,
+	}).
+		Preload("Schedule.Recipients.PushSubscriptions", nil).
+		Where("status = ?", JobPending).
+		Where("runs_at <= ?", time.Now()).
+		Order("runs_at ASC").
+		Order("id ASC").
+		Limit(100).
+		Find(ctx)
+
+	if err != nil {
+		return nil, err
+	}
+	return jobs, nil
 }
 
-func NewJobStore(db *gorm.DB) *JobStore {
-	return &JobStore{db: db}
+func (store *Store) SaveJobs(ctx context.Context, jobs ...Job) error {
+	err := gorm.G[Job](
+		store.db,
+		clause.OnConflict{DoNothing: true},
+	).CreateInBatches(ctx, &jobs, 200)
+
+	return err
 }
 
-func (store *JobStore) ExpandDueJobs(ctx context.Context) error {
-	store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return nil
-	})
-	return nil
+func (store *Store) UpdateJobStatus(
+	ctx context.Context,
+	startingStatus JobStatus,
+	desiredStatus JobStatus,
+	jobIDs ...uuid.UUID,
+) error {
+	_, err := gorm.G[Job](
+		store.db,
+	).Where("id IN ?", jobIDs).
+		Where("status = ?", startingStatus).
+		Update(ctx, "status", desiredStatus)
+
+	return err
 }
