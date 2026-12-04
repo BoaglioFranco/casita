@@ -151,8 +151,12 @@ func TestProcessDeliveriesContinuesAfterSendFailure(t *testing.T) {
 	if err := db.Exec("UPDATE notification_deliveries SET status = 'pending', attempt_count = 0, claim_token = NULL, claimed_until = NULL").Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := deliveryTestService(t, db).processDeliveries(context.Background()); err == nil {
+	processed, err := deliveryTestService(t, db).processDeliveries(context.Background())
+	if err == nil {
 		t.Fatal("expected the failed send to be reported")
+	}
+	if processed != 2 {
+		t.Fatalf("processed %d deliveries, want 2", processed)
 	}
 	for _, want := range []struct {
 		id     uuid.UUID

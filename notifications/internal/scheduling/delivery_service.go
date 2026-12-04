@@ -21,6 +21,7 @@ const (
 	deliveryRetryDelay  = time.Minute
 	deliverySendTimeout = 20 * time.Second
 	maxRetryAfter       = time.Hour
+	deliveryBatchSize   = 5
 )
 
 type DeliveryService struct {
@@ -42,12 +43,38 @@ func NewDeliveryService(
 }
 
 func (service *DeliveryService) Run(ctx context.Context) {
+	service.logger.InfoContext(ctx, "delivery worker started")
+	defer service.logger.InfoContext(ctx, "delivery worker stopped")
+
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+		deliveriesProcessed, err := service.processDeliveries(ctx)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			service.logger.ErrorContext(ctx, "delivery processing failed", "error", err)
+		}
+
+		// Have a worker claim deliveries until it processes less than the max
+		if deliveriesProcessed == deliveryBatchSize {
+			continue
+		}
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Minute):
+		}
+	}
 }
 
 func (service *DeliveryService) claimDeliveries(ctx context.Context) ([]Delivery, error) {
 	claimedDeliveries := make([]Delivery, 0)
 	err := service.store.WithTx(ctx, func(txStore *Store) error {
-		deliveries, err := txStore.GetDeliveries(ctx)
+		deliveries, err := txStore.GetDeliveries(ctx, deliveryBatchSize)
 		if err != nil {
 			return err
 		}
@@ -77,13 +104,13 @@ func (service *DeliveryService) claimDeliveries(ctx context.Context) ([]Delivery
 	return claimedDeliveries, nil
 }
 
-func (service *DeliveryService) processDeliveries(ctx context.Context) error {
+func (service *DeliveryService) processDeliveries(ctx context.Context) (int, error) {
 	deliveries, err := service.claimDeliveries(ctx)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if len(deliveries) == 0 {
-		return nil
+		return 0, nil
 	}
 	var wg sync.WaitGroup
 	deliveryErrors := make([]error, len(deliveries))
@@ -95,7 +122,7 @@ func (service *DeliveryService) processDeliveries(ctx context.Context) error {
 	}
 
 	wg.Wait()
-	return errors.Join(deliveryErrors...)
+	return len(deliveries), errors.Join(deliveryErrors...)
 }
 
 func (service *DeliveryService) processDelivery(ctx context.Context, delivery Delivery) error {
@@ -105,7 +132,8 @@ func (service *DeliveryService) processDelivery(ctx context.Context, delivery De
 		sendErr = fmt.Errorf("delivery exceeded %d attempts", maxDeliveryAttempts)
 	} else {
 		deadline := time.Now().Add(deliverySendTimeout)
-		if claimDeadline := delivery.ClaimedUntil.Add(-5 * time.Second); claimDeadline.Before(deadline) {
+		claimDeadline := delivery.ClaimedUntil.Add(-5 * time.Second)
+		if claimDeadline.Before(deadline) {
 			deadline = claimDeadline
 		}
 		sendCtx, cancel := context.WithDeadline(ctx, deadline)
@@ -158,7 +186,10 @@ func decideDeliveryOutcome(sendErr error, attemptCount int) deliveryOutcome {
 	case expiredSubscriptionError(sendErr):
 		return deliveryOutcome{status: DeliveryFailed, expiredSubscription: true}
 	case attemptCount < maxDeliveryAttempts && retryableDeliveryError(sendErr):
-		return deliveryOutcome{status: DeliveryPending, retryDelay: retryDelay(sendErr, attemptCount)}
+		return deliveryOutcome{
+			status:     DeliveryPending,
+			retryDelay: retryDelay(sendErr, attemptCount),
+		}
 	default:
 		return deliveryOutcome{status: DeliveryFailed}
 	}

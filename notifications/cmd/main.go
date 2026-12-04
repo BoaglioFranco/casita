@@ -71,10 +71,12 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	service := subscriptions.NewNotificationService(db, os.Getenv("VAPID_PUBLIC_KEY"), os.Getenv("VAPID_PRIVATE_KEY"), vapidSubscriber)
+
 	schedulerDone := make(chan struct{})
 	go func() {
 		defer close(schedulerDone)
-		scheduling.Run(ctx, gormDB, logger)
+		scheduling.Run(ctx, gormDB, logger, service)
 	}()
 
 	router := gin.Default()
@@ -83,7 +85,6 @@ func main() {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
 
-	service := subscriptions.NewNotificationService(db, os.Getenv("VAPID_PUBLIC_KEY"), os.Getenv("VAPID_PRIVATE_KEY"), vapidSubscriber)
 	service.SetupPublicNotificationRoutes(router)
 	internalRoutes := router.Group("/")
 	internalRoutes.Use(requireAuth)

@@ -20,7 +20,7 @@ func (store *Store) SaveDeliveries(ctx context.Context, deliveries ...Delivery) 
 	return err
 }
 
-func (store *Store) GetDeliveries(ctx context.Context) ([]Delivery, error) {
+func (store *Store) GetDeliveries(ctx context.Context, limit int) ([]Delivery, error) {
 	now := time.Now()
 	deliveries, err := gorm.G[Delivery](
 		store.db,
@@ -38,7 +38,7 @@ func (store *Store) GetDeliveries(ctx context.Context) ([]Delivery, error) {
 		Order("next_attempt_at ASC").
 		Order("job_id ASC").
 		Order("push_subscription_id ASC").
-		Limit(5).
+		Limit(limit).
 		Find(ctx)
 	if err != nil {
 		return nil, err
@@ -68,7 +68,11 @@ func (store *Store) UpdateDelivery(ctx context.Context, delivery Delivery) error
 }
 
 // UpdateDeliveryResult ignores results from claims that are no longer current.
-func (store *Store) UpdateDeliveryResult(ctx context.Context, delivery Delivery, claimToken uuid.UUID) (bool, error) {
+func (store *Store) UpdateDeliveryResult(
+	ctx context.Context,
+	delivery Delivery,
+	claimToken uuid.UUID,
+) (bool, error) {
 	rows, err := gorm.G[Delivery](store.db).
 		Where("job_id = ? AND push_subscription_id = ?", delivery.JobID, delivery.PushSubscriptionID).
 		Where("status = ? AND claim_token = ?", DeliveryProcessing, claimToken).
