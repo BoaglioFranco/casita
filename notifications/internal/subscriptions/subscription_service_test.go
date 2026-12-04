@@ -3,6 +3,7 @@ package subscriptions
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -173,5 +174,56 @@ func TestNotifyCleansUpOnlyExpiredSubscriptions(t *testing.T) {
 				t.Fatal("deleted the healthy subscription instead of the expired one")
 			}
 		})
+	}
+}
+
+func TestParseRetryAfter(t *testing.T) {
+	now := time.Date(2026, time.December, 4, 10, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name, header string
+		want         time.Duration
+	}{
+		{name: "missing"},
+		{name: "seconds", header: "120", want: 2 * time.Minute},
+		{name: "seconds with spaces", header: " 30 ", want: 30 * time.Second},
+		{name: "negative seconds", header: "-5"},
+		{name: "future date", header: "Fri, 04 Dec 2026 10:10:00 GMT", want: 10 * time.Minute},
+		{name: "past date", header: "Fri, 04 Dec 2026 09:00:00 GMT"},
+		{name: "malformed", header: "soon"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := parseRetryAfter(tc.header, now); got != tc.want {
+				t.Fatalf("parseRetryAfter(%q) = %v, want %v", tc.header, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSendNotificationReturnsRetryAfter(t *testing.T) {
+	privateKey, publicKey, err := webpush.GenerateVAPIDKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "90")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer provider.Close()
+	service := NewNotificationService(nil, publicKey, privateKey, "push-admin@example.test")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	err = service.sendNotification(ctx, PushSubscription{
+		Endpoint: provider.URL,
+		P256dh:   "BNNL5ZaTfK81qhXOx23-wewhigUeFb632jN6LvRWCFH1ubQr77FE_9qV1FuojuRmHP42zmf34rXgW80OvUVDgTk",
+		Auth:     "zqbxT6JKstKSY9JKibZLSQ",
+	}, Notification{Title: "Test", Body: "Test"})
+
+	var pushErr *PushServiceError
+	if !errors.As(err, &pushErr) {
+		t.Fatalf("err = %v, want *PushServiceError", err)
+	}
+	if pushErr.RetryAfter != 90*time.Second {
+		t.Fatalf("RetryAfter = %v, want 90s", pushErr.RetryAfter)
 	}
 }

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/BoaglioFranco/casita/notifications/internal/subscriptions"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -63,4 +65,21 @@ func (store *Store) UpdateDelivery(ctx context.Context, delivery Delivery) error
 		return fmt.Errorf("expected to update one delivery, updated %d", rows)
 	}
 	return nil
+}
+
+// UpdateDeliveryResult ignores results from claims that are no longer current.
+func (store *Store) UpdateDeliveryResult(ctx context.Context, delivery Delivery, claimToken uuid.UUID) (bool, error) {
+	rows, err := gorm.G[Delivery](store.db).
+		Where("job_id = ? AND push_subscription_id = ?", delivery.JobID, delivery.PushSubscriptionID).
+		Where("status = ? AND claim_token = ?", DeliveryProcessing, claimToken).
+		Select("status", "next_attempt_at", "last_error", "claim_token", "claimed_until").
+		Updates(ctx, delivery)
+	return rows == 1, err
+}
+
+func (store *Store) DeletePushSubscription(ctx context.Context, subscriptionID uuid.UUID) error {
+	_, err := gorm.G[subscriptions.PushSubscription](store.db).
+		Where("id = ?", subscriptionID).
+		Delete(ctx)
+	return err
 }

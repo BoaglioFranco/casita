@@ -9,8 +9,9 @@ import (
 )
 
 type Notification struct {
-	Title string `json:"title"`
-	Body  string `json:"body"`
+	Title string  `json:"title"`
+	Body  string  `json:"body"`
+	Icon  *string `json:"icon,omitempty"`
 }
 
 type NotificationRequest struct {
@@ -23,6 +24,7 @@ type PushServiceError struct {
 	StatusCode int
 	Status     string
 	Detail     string
+	RetryAfter time.Duration
 }
 
 func (e *PushServiceError) Error() string {

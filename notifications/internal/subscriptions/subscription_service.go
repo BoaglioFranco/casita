@@ -8,7 +8,9 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/BoaglioFranco/casita/notifications/internal/database"
 	"github.com/SherClockHolmes/webpush-go"
@@ -67,6 +69,11 @@ func (service *NotificationService) Notify(ctx context.Context, request Notifica
 	return errors.Join(deliveryErrors...)
 }
 
+// SendNotification sends to one device and returns the push provider result.
+func (service *NotificationService) SendNotification(ctx context.Context, subscription PushSubscription, notification Notification) error {
+	return service.sendNotification(ctx, subscription, notification)
+}
+
 func (service *NotificationService) sendNotification(ctx context.Context, subscription PushSubscription, notification Notification) error {
 	payload, err := json.Marshal(notification)
 	if err != nil {
@@ -101,8 +108,24 @@ func (service *NotificationService) sendNotification(ctx context.Context, subscr
 			StatusCode: response.StatusCode,
 			Status:     response.Status,
 			Detail:     strings.TrimSpace(string(body)),
+			RetryAfter: parseRetryAfter(response.Header.Get("Retry-After"), time.Now()),
 		}
 	}
 
 	return nil
+}
+
+// parseRetryAfter returns 0 for a missing, malformed or past value.
+func parseRetryAfter(header string, now time.Time) time.Duration {
+	header = strings.TrimSpace(header)
+	if header == "" {
+		return 0
+	}
+	if seconds, err := strconv.Atoi(header); err == nil {
+		return max(time.Duration(seconds)*time.Second, 0)
+	}
+	if date, err := http.ParseTime(header); err == nil {
+		return max(date.Sub(now), 0)
+	}
+	return 0
 }

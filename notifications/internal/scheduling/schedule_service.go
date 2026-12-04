@@ -2,6 +2,8 @@ package scheduling
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"time"
@@ -30,22 +32,25 @@ func (service *ScheduleService) populateJobs(ctx context.Context) error {
 		return err
 	}
 	jobs := make([]Job, 0)
-	for _, s := range schedules {
-		scheduleJobs, err := s.Expand(startDate, endDate)
+	var jobErrors []error
+	for _, schedule := range schedules {
+		scheduleJobs, err := schedule.Expand(startDate, endDate)
 		if err != nil {
-			return err
+			jobErrors = append(jobErrors, fmt.Errorf(
+				"expand schedule %s: %w", schedule.ScheduleID, err,
+			))
+			continue
 		}
 
 		jobs = slices.Concat(jobs, scheduleJobs)
 	}
 	if len(jobs) > 0 {
-		err = service.store.SaveJobs(ctx, jobs...)
-		if err != nil {
-			return err
+		if err := service.store.SaveJobs(ctx, jobs...); err != nil {
+			jobErrors = append(jobErrors, fmt.Errorf("save jobs: %w", err))
 		}
 	}
 
-	return nil
+	return errors.Join(jobErrors...)
 }
 
 func (service *ScheduleService) Run(ctx context.Context) {
