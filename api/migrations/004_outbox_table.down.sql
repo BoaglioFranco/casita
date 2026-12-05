@@ -1,0 +1,2 @@
+DROP TABLE IF EXISTS outbox;
+ALTER TABLE calendar_events DROP COLUMN IF EXISTS version;
