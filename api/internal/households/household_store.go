@@ -9,10 +9,10 @@ import (
 )
 
 type HouseholdStore struct {
-	db *database.Database
+	db database.Executor
 }
 
-func NewHouseholdStore(db *database.Database) *HouseholdStore {
+func NewHouseholdStore(db database.Executor) *HouseholdStore {
 	return &HouseholdStore{db: db}
 }
 

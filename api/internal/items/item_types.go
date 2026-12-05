@@ -4,7 +4,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/BoaglioFranco/casita/api/internal/activity"
 	"github.com/BoaglioFranco/casita/api/internal/auth"
 	"github.com/BoaglioFranco/casita/api/internal/database"
 	"github.com/BoaglioFranco/casita/api/internal/notifications"
@@ -16,7 +15,6 @@ var ErrItemNotFound = errors.New("item not found")
 type ItemService struct {
 	db                  *database.Database
 	itemStore           *ItemStore
-	activityStore       *activity.ActivityStore
 	notificationService *notifications.NotificationService
 }
 

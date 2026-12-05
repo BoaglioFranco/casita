@@ -14,20 +14,25 @@ func NewItemService(db *database.Database, notificationService *notifications.No
 	return &ItemService{
 		db:                  db,
 		itemStore:           NewItemStore(db),
-		activityStore:       activity.NewActivityStore(db),
 		notificationService: notificationService,
 	}
 }
 
+func (service *ItemService) withTx(ctx context.Context, fn func(itemStore *ItemStore, activityStore *activity.ActivityStore) error) error {
+	return service.db.WithTx(ctx, func(tx database.Executor) error {
+		return fn(NewItemStore(tx), activity.NewActivityStore(tx))
+	})
+}
+
 func (service *ItemService) CreateItem(ctx context.Context, params CreateItemParams) error {
 	var listName string
-	err := service.db.WithTx(ctx, func(tx database.Executor) error {
+	err := service.withTx(ctx, func(itemStore *ItemStore, activityStore *activity.ActivityStore) error {
 		var err error
-		listName, err = service.itemStore.GetListNameTx(ctx, tx, params.User.HouseholdID, params.ListID)
+		listName, err = itemStore.GetListName(ctx, params.User.HouseholdID, params.ListID)
 		if err != nil {
 			return err
 		}
-		itemID, err := service.itemStore.InsertItemTx(ctx, tx, InsertItemParams{
+		itemID, err := itemStore.InsertItem(ctx, InsertItemParams{
 			ListID:          params.ListID,
 			HouseholdID:     params.User.HouseholdID,
 			Name:            params.Name,
@@ -38,7 +43,7 @@ func (service *ItemService) CreateItem(ctx context.Context, params CreateItemPar
 			return err
 		}
 
-		return service.activityStore.RecordActivityTx(ctx, tx, activity.RecordActivityParams{
+		return activityStore.RecordActivity(ctx, activity.RecordActivityParams{
 			EventType:        activity.ActivityItemCreate,
 			ActorUserID:      &params.User.ID,
 			ListID:           &params.ListID,
@@ -64,23 +69,23 @@ func (service *ItemService) CreateItem(ctx context.Context, params CreateItemPar
 
 func (service *ItemService) DeleteItem(ctx context.Context, params DeleteItemParams) error {
 	var itemName, listName string
-	err := service.db.WithTx(ctx, func(tx database.Executor) error {
+	err := service.withTx(ctx, func(itemStore *ItemStore, activityStore *activity.ActivityStore) error {
 		var err error
-		listName, err = service.itemStore.GetListNameTx(ctx, tx, params.User.HouseholdID, params.ListID)
+		listName, err = itemStore.GetListName(ctx, params.User.HouseholdID, params.ListID)
 		if err != nil {
 			return err
 		}
-		item, err := service.itemStore.GetItemTx(ctx, tx, params.User.HouseholdID, params.ListID, params.ItemID)
+		item, err := itemStore.GetItem(ctx, params.User.HouseholdID, params.ListID, params.ItemID)
 		if err != nil {
 			return err
 		}
 		itemName = item.Name
 
-		if err := service.itemStore.DeleteItemTx(ctx, tx, params.User.HouseholdID, params.ListID, params.ItemID); err != nil {
+		if err := itemStore.DeleteItem(ctx, params.User.HouseholdID, params.ListID, params.ItemID); err != nil {
 			return err
 		}
 
-		return service.activityStore.RecordActivityTx(ctx, tx, activity.RecordActivityParams{
+		return activityStore.RecordActivity(ctx, activity.RecordActivityParams{
 			EventType:        activity.ActivityItemDelete,
 			ActorUserID:      &params.User.ID,
 			ListID:           &params.ListID,

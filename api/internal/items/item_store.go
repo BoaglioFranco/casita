@@ -11,18 +11,18 @@ import (
 )
 
 type ItemStore struct {
-	db *database.Database
+	db database.Executor
 }
 
-func NewItemStore(db *database.Database) *ItemStore {
+func NewItemStore(db database.Executor) *ItemStore {
 	return &ItemStore{
 		db: db,
 	}
 }
 
-func (store *ItemStore) GetListNameTx(ctx context.Context, tx database.Executor, householdID, listID uuid.UUID) (string, error) {
+func (store *ItemStore) GetListName(ctx context.Context, householdID, listID uuid.UUID) (string, error) {
 	var name string
-	err := tx.GetContext(ctx, &name, `SELECT name FROM lists WHERE id = $1 AND household_id = $2`, listID, householdID)
+	err := store.db.GetContext(ctx, &name, `SELECT name FROM lists WHERE id = $1 AND household_id = $2`, listID, householdID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrItemNotFound
 	}
@@ -33,14 +33,6 @@ func (store *ItemStore) GetListNameTx(ctx context.Context, tx database.Executor,
 }
 
 func (store *ItemStore) InsertItem(ctx context.Context, params InsertItemParams) (uuid.UUID, error) {
-	return store.insertItem(ctx, store.db, params)
-}
-
-func (store *ItemStore) InsertItemTx(ctx context.Context, tx database.Executor, params InsertItemParams) (uuid.UUID, error) {
-	return store.insertItem(ctx, tx, params)
-}
-
-func (store *ItemStore) insertItem(ctx context.Context, exec database.Executor, params InsertItemParams) (uuid.UUID, error) {
 	query := `
 		INSERT INTO items (list_id, name, description, created_by_user_id)
 		SELECT id, $2, $3, $4 FROM lists WHERE id = $1 AND household_id = $5
@@ -48,7 +40,7 @@ func (store *ItemStore) insertItem(ctx context.Context, exec database.Executor, 
 		    id`
 
 	var itemID uuid.UUID
-	err := exec.GetContext(ctx, &itemID, query, params.ListID, params.Name, params.Description, params.CreatedByUserID, params.HouseholdID)
+	err := store.db.GetContext(ctx, &itemID, query, params.ListID, params.Name, params.Description, params.CreatedByUserID, params.HouseholdID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return uuid.Nil, ErrItemNotFound
 	}
@@ -60,19 +52,11 @@ func (store *ItemStore) insertItem(ctx context.Context, exec database.Executor, 
 }
 
 func (store *ItemStore) DeleteItem(ctx context.Context, householdID, listID, itemID uuid.UUID) error {
-	return store.deleteItem(ctx, store.db, householdID, listID, itemID)
-}
-
-func (store *ItemStore) DeleteItemTx(ctx context.Context, tx database.Executor, householdID, listID, itemID uuid.UUID) error {
-	return store.deleteItem(ctx, tx, householdID, listID, itemID)
-}
-
-func (store *ItemStore) deleteItem(ctx context.Context, exec database.Executor, householdID, listID, itemID uuid.UUID) error {
 	query := `
 		DELETE FROM items i USING lists l
 		WHERE i.id = $1 AND i.list_id = l.id AND l.id = $2 AND l.household_id = $3`
 
-	result, err := exec.ExecContext(ctx, query, itemID, listID, householdID)
+	result, err := store.db.ExecContext(ctx, query, itemID, listID, householdID)
 	if err != nil {
 		return fmt.Errorf("unable to delete item: %w", err)
 	}
@@ -88,7 +72,9 @@ func (store *ItemStore) deleteItem(ctx context.Context, exec database.Executor, 
 	return nil
 }
 
-func (store *ItemStore) GetItemTx(ctx context.Context, tx database.Executor, householdID, listID, itemID uuid.UUID) (Item, error) {
+// GetItem locks the row with FOR UPDATE, which only holds when the store is
+// bound to a transaction.
+func (store *ItemStore) GetItem(ctx context.Context, householdID, listID, itemID uuid.UUID) (Item, error) {
 	query := `
 		SELECT
 		    id,
@@ -104,7 +90,7 @@ func (store *ItemStore) GetItemTx(ctx context.Context, tx database.Executor, hou
 		FOR UPDATE`
 
 	rows := make([]itemRow, 0, 1)
-	if err := tx.SelectContext(ctx, &rows, query, itemID, listID, householdID); err != nil {
+	if err := store.db.SelectContext(ctx, &rows, query, itemID, listID, householdID); err != nil {
 		return Item{}, fmt.Errorf("unable to retrieve item: %w", err)
 	}
 	if len(rows) == 0 {

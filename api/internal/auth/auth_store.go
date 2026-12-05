@@ -11,10 +11,10 @@ import (
 )
 
 type AuthStore struct {
-	db *database.Database
+	db database.Executor
 }
 
-func NewAuthStore(db *database.Database) *AuthStore {
+func NewAuthStore(db database.Executor) *AuthStore {
 	return &AuthStore{
 		db: db,
 	}

@@ -9,10 +9,10 @@ import (
 )
 
 type ListStore struct {
-	db *database.Database
+	db database.Executor
 }
 
-func NewListStore(db *database.Database) *ListStore {
+func NewListStore(db database.Executor) *ListStore {
 	return &ListStore{
 		db: db,
 	}

@@ -8,15 +8,17 @@ import (
 	"github.com/BoaglioFranco/casita/api/internal/database"
 )
 
-type OutboxStore struct{}
-
-func NewOutboxStore() *OutboxStore {
-	return &OutboxStore{}
+type OutboxStore struct {
+	db database.Executor
 }
 
-// InsertMessageTx must run in the same transaction as the domain change it
-// describes; there is deliberately no non-transactional variant.
-func (store *OutboxStore) InsertMessageTx(ctx context.Context, tx database.Executor, params InsertMessageParams) error {
+func NewOutboxStore(db database.Executor) *OutboxStore {
+	return &OutboxStore{db: db}
+}
+
+// InsertMessage must use a store bound to the same transaction as the domain
+// change the message describes.
+func (store *OutboxStore) InsertMessage(ctx context.Context, params InsertMessageParams) error {
 	payload, err := json.Marshal(params.Payload)
 	if err != nil {
 		return fmt.Errorf("marshal outbox payload: %w", err)
@@ -25,7 +27,7 @@ func (store *OutboxStore) InsertMessageTx(ctx context.Context, tx database.Execu
 	query := `
 		INSERT INTO outbox (aggregate_type, aggregate_id, event_type, payload)
 		    VALUES ($1, $2, $3, $4)`
-	_, err = tx.ExecContext(ctx, query, params.AggregateType, params.AggregateID, params.EventType, string(payload))
+	_, err = store.db.ExecContext(ctx, query, params.AggregateType, params.AggregateID, params.EventType, string(payload))
 	if err != nil {
 		return fmt.Errorf("insert outbox message: %w", err)
 	}

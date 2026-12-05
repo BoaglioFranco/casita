@@ -8,10 +8,10 @@ import (
 )
 
 type CalendarStore struct {
-	db *database.Database
+	db database.Executor
 }
 
-func NewCalendarStore(db *database.Database) *CalendarStore {
+func NewCalendarStore(db database.Executor) *CalendarStore {
 	return &CalendarStore{db: db}
 }
 
@@ -95,7 +95,21 @@ func (store *CalendarStore) DeleteEvent(ctx context.Context, params DeleteEventP
 
 func (store *CalendarStore) GetEvents(ctx context.Context, params GetEventsParams) ([]CalendarEvent, error) {
 	query := `
-		SELECT * FROM calendar_events
+		SELECT
+		    id,
+		    household_id,
+		    created_by_user_id,
+		    name,
+		    description,
+		    starts_at,
+		    duration_minutes,
+		    notification_offset_minutes,
+		    recurrence_rule,
+		    version,
+		    created_at,
+		    updated_at
+		FROM
+		    calendar_events
 		WHERE household_id = $1
 		  AND (
 		    (

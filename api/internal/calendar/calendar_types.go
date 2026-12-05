@@ -21,6 +21,7 @@ type CalendarEvent struct {
 	DurationMinutes           *int       `db:"duration_minutes" json:"durationMinutes"`
 	NotificationOffsetMinutes int        `db:"notification_offset_minutes" json:"notificationOffsetMinutes"`
 	RecurrenceRule            *string    `db:"recurrence_rule" json:"recurrenceRule"`
+	Version                   int        `db:"version" json:"version"`
 	CreatedAt                 time.Time  `db:"created_at" json:"createdAt"`
 	UpdatedAt                 time.Time  `db:"updated_at" json:"updatedAt"`
 }

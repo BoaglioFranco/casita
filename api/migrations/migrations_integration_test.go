@@ -66,7 +66,7 @@ func TestMigrationLifecycle(t *testing.T) {
 	}
 	defer m.Close()
 	version, dirty, err := m.Version()
-	if err != nil || version != 3 || dirty {
+	if err != nil || version != 4 || dirty {
 		t.Fatalf("version=%d dirty=%v error=%v", version, dirty, err)
 	}
 
@@ -92,7 +92,7 @@ func TestMigrationLifecycle(t *testing.T) {
 	if err := Up(testURL); !errors.As(err, &dirtyErr) {
 		t.Fatalf("expected dirty migration error, got %v", err)
 	}
-	if err := m.Force(3); err != nil {
+	if err := m.Force(4); err != nil {
 		t.Fatal(err)
 	}
 	if err := m.Down(); err != nil {
