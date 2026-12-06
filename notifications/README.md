@@ -22,31 +22,32 @@ not automatically loaded by `go run`; export them or use your development runner
 The main backend forwards subscription requests with the authenticated user's UUID.
 It also resolves immediate list-change recipients by canonical user ID.
 
-## Compose configuration
+## Configuration
 
-Compose loads `api/.env.prod` for the API and `notifications/.env.prod` for this
-service. Both files are gitignored. They share `S2S_TOKEN`, but use different
-`DATABASE_URL` database names and ports (API: 2345, notifications: 2346). Only
-notifications need the VAPID keypair. The API fetches the public key from
-notifications over HTTP.
-Set `VAPID_SUBSCRIBER` in `notifications/.env` and `notifications/.env.prod` to
-an operator contact email (without `mailto:`) or an HTTPS contact URL. The
-notification service requires this value at startup and includes it in VAPID
-claims sent to push providers. Keep your actual contact in these ignored files.
-Production notification database connections use `postgres:5432/notifications`.
-The API's `NOTIFICATIONS_SERVICE_URL` is `http://notifications:2346`; the notification
-container's port is internal and is not published on the host.
+The API and this service share `S2S_TOKEN`, but use separate databases
+(`casita` and `notifications`) on the same PostgreSQL instance, and listen on
+different ports (API: 2345, notifications: 2346). Only this service needs the
+VAPID keypair; the API fetches the public key from it over HTTP.
 
-The root `.env` still supplies `POSTGRES_*` interpolation for the PostgreSQL
-container; it does not supply application runtime environments. Its database
-credentials must agree with the service connection URLs. Changing these variables
-does not reset passwords on an already-initialized PostgreSQL volume.
+Set `VAPID_SUBSCRIBER` to an operator contact email (without `mailto:`) or an
+HTTPS contact URL. The service requires this value at startup and includes it
+in VAPID claims sent to push providers. Keep the actual contact out of the
+repository.
 
-Before the first notification startup, create its database with
-`make -C notifications db-create` after starting PostgreSQL. Existing unversioned
-schemas require the baseline described in the migration documentation. Then run
-`docker compose up -d --build api notifications`. No containers are automatically
-recreated when editing an env file; recreate the relevant service to apply changes.
+**Local development:** `make dev` loads `api/.env` and `notifications/.env`
+(both gitignored). Before the first startup, create the database with
+`make -C notifications db-create` after PostgreSQL is running; this uses the
+Compose PostgreSQL container.
+
+**Production** runs on Kubernetes; the manifests live in the separate
+`homelab-infra` repository (`apps/casita/`). Environment variables come from the
+`notifications-config` and `api-config` Secrets, generated from Infisical by
+`scripts/apply-notifications-secret` and `scripts/apply-api-secret` there.
+The database is the CloudNativePG cluster `casita-db`; connections use its
+`casita-db-rw` Service (`casita-db-rw:5432/notifications?sslmode=require`), and
+the API's `NOTIFICATIONS_SERVICE_URL` is
+`http://notifications:2346`, the in-cluster `notifications` Service. That
+Service is `ClusterIP`, so the port is not reachable from outside the cluster.
 
 ## Database migrations
 
