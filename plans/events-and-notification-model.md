@@ -1,6 +1,6 @@
 # Events and notification model
 
-Created: 2026-10-29. Updated: 2026-11-10.
+Created: 2026-10-29. Updated: 2026-12-05.
 Design notes for remaining notification work. Calendar CRUD and direct list push delivery already exist; the outbox/CDC pipeline below remains pending. Keep these decisions in this file.
 
 ## Implementation order
@@ -146,10 +146,49 @@ workload advantage has been established.
 - Expired leases allow crash recovery. Exactly-once push delivery is not promised:
   a crash after sending but before recording success can result in a duplicate.
 
+### Schedule ingestion decisions (2026-12-05)
+
+- **Transactional outbox.** The API writes each schedule message to its `outbox`
+  table in the same transaction as the domain change (migration 004). Direct
+  publishing to Kafka or HTTP is rejected: it is a dual write that loses or
+  invents messages on partial failure. The reader is still undecided:
+  Debezium + Kafka (preferred), or a polling relay. The table uses the Debezium
+  outbox router columns (`aggregate_type`, `aggregate_id` as the Kafka key,
+  `event_type`, `payload`); snake_case names and `event_type` require explicit
+  `table.field.*` connector settings.
+- **Full-state snapshots, not deltas.** Every message describes the complete
+  current schedule. `calendar_events.version` increases on every change; the
+  notification service applies a message only if its version is newer than the
+  stored one, so duplicates and reordering are harmless. Deletion sends a
+  tombstone with `deleted: true` and the last version + 1.
+- **Payload shape.** `schedule_id`, `version`, and `deleted` at the top level,
+  since the consumer checks them first; nested `schedule` (`starts_at`,
+  `recurrence_rule`, `reminder_offset_minutes`), `notification` (`title`,
+  `body`), and `recipients` as a list of objects (`[{user_id}]`) so per-recipient
+  fields can be added without breaking consumers. Tombstones omit the nested
+  blocks. The payload struct lives in the API's calendar package.
+- **Recipients are the whole household for now.** Per-event notification
+  settings are not applied yet; `calendar_event_notification_settings` has no
+  writer.
+- **Fan-out on write.** Recipient changes (e.g. a user joining a household)
+  must re-emit a snapshot for each of the household's events. Cost is bounded by
+  one household's events. If that becomes too expensive, the alternative is
+  fan-out on read: snapshots carry `household_id` plus the event's excluded
+  users, the notification service maintains household membership from its own
+  messages, and recipients are members minus exclusions at delivery time. A join
+  or departure is then one membership message, and a settings toggle re-emits one
+  event's snapshot. This depends on the still-open newly-joined-user behavior:
+  opt-out (included by default) needs exclusions; opt-in carries explicit
+  inclusions, and a join affects no existing events. Not implemented yet:
+  `create-user` adds household members without re-emitting snapshots.
+- **Writes that must emit a snapshot:** event create, update, and delete, plus
+  future recipient-affecting writes. Each must first bump the event's version,
+  which takes the row lock and serializes concurrent writers for that event.
+
 ### Decisions to resume with
 
-- Message contract, acceptance semantics, Kafka keys/order, consumer recovery,
-  and safe handling of retries and stale versions.
+- Acceptance semantics, consumer recovery, and the choice of outbox reader
+  (Debezium + Kafka or polling relay).
 - Whether a job represents an occurrence, user, or device; tracking partial
   success without unnecessarily retrying successful device deliveries.
 - Generation horizon, polling interval, lease duration/renewal, retry policy,

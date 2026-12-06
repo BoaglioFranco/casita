@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/BoaglioFranco/casita/api/internal/database"
 	"github.com/google/uuid"
 )
 
@@ -33,13 +34,14 @@ type CalendarOccurrence struct {
 }
 
 type CalendarService struct {
+	db            *database.Database
 	calendarStore eventStore
 }
 
 type eventStore interface {
-	InsertEvent(ctx context.Context, params InsertEventParams) error
-	UpdateEvent(ctx context.Context, params UpdateEventStoreParams) error
-	DeleteEvent(ctx context.Context, params DeleteEventParams) error
+	InsertEvent(ctx context.Context, params InsertEventParams) (CalendarEvent, error)
+	UpdateEvent(ctx context.Context, params UpdateEventStoreParams) (CalendarEvent, error)
+	DeleteEvent(ctx context.Context, params DeleteEventParams) (int, error)
 	GetEvents(ctx context.Context, params GetEventsParams) ([]CalendarEvent, error)
 }
 

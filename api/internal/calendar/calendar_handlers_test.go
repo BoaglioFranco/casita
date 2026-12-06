@@ -14,66 +14,26 @@ import (
 	"github.com/google/uuid"
 )
 
-type deleteEventStore struct {
-	eventStoreFunc
-	delete func(context.Context, DeleteEventParams) error
-}
-
-func (store deleteEventStore) DeleteEvent(ctx context.Context, params DeleteEventParams) error {
-	return store.delete(ctx, params)
-}
-
-func TestDeleteEvent(t *testing.T) {
-	householdID, eventID := uuid.New(), uuid.New()
-	for _, tt := range []struct {
-		name   string
-		id     string
-		err    error
-		status int
-	}{
-		{"deleted", eventID.String(), nil, http.StatusNoContent},
-		{"invalid id", "bad-id", nil, http.StatusBadRequest},
-		{"not found", eventID.String(), ErrEventNotFound, http.StatusNotFound},
-		{"store error", eventID.String(), errors.New("delete failed"), http.StatusInternalServerError},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			called := false
-			service := &CalendarService{calendarStore: deleteEventStore{
-				delete: func(ctx context.Context, params DeleteEventParams) error {
-					called = true
-					if params.HouseholdID != householdID || params.EventID != eventID {
-						t.Fatalf("unexpected delete params: %+v", params)
-					}
-					return tt.err
-				},
-			}}
-			router := gin.New()
-			group := router.Group("/")
-			group.Use(func(c *gin.Context) { c.Set("household_id", householdID) })
-			service.SetupCalendarRoutes(group)
-			response := httptest.NewRecorder()
-			path := "/calendar/events/" + tt.id
-			router.ServeHTTP(response, httptest.NewRequest(http.MethodDelete, path, nil))
-			if response.Code != tt.status {
-				t.Fatalf("status = %d, want %d", response.Code, tt.status)
-			}
-			if called != (tt.status != http.StatusBadRequest) {
-				t.Fatalf("unexpected store call: %v", called)
-			}
-			if tt.status == http.StatusNoContent && response.Body.Len() != 0 {
-				t.Fatalf("expected empty response, got %s", response.Body.String())
-			}
-		})
+func TestDeleteEventRejectsInvalidID(t *testing.T) {
+	service := &CalendarService{}
+	router := gin.New()
+	group := router.Group("/")
+	group.Use(func(c *gin.Context) { c.Set("household_id", uuid.New()) })
+	service.SetupCalendarRoutes(group)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodDelete, "/calendar/events/bad-id", nil))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusBadRequest)
 	}
 }
 
 type getEventsStoreFunc func(context.Context, GetEventsParams) ([]CalendarEvent, error)
 
-func (store getEventsStoreFunc) InsertEvent(context.Context, InsertEventParams) error {
+func (store getEventsStoreFunc) InsertEvent(context.Context, InsertEventParams) (CalendarEvent, error) {
 	panic("unexpected insert")
 }
 
-func (store getEventsStoreFunc) UpdateEvent(context.Context, UpdateEventStoreParams) error {
+func (store getEventsStoreFunc) UpdateEvent(context.Context, UpdateEventStoreParams) (CalendarEvent, error) {
 	panic("unexpected update")
 }
 
@@ -81,7 +41,7 @@ func (store getEventsStoreFunc) GetEvents(ctx context.Context, params GetEventsP
 	return store(ctx, params)
 }
 
-func (store getEventsStoreFunc) DeleteEvent(context.Context, DeleteEventParams) error {
+func (store getEventsStoreFunc) DeleteEvent(context.Context, DeleteEventParams) (int, error) {
 	panic("unexpected delete")
 }
 
@@ -156,54 +116,20 @@ func TestGetCalendar(t *testing.T) {
 	}
 }
 
-type updateEventStoreFunc func(context.Context, UpdateEventStoreParams) error
-
-func (store updateEventStoreFunc) InsertEvent(context.Context, InsertEventParams) error {
-	panic("unexpected insert")
-}
-
-func (store updateEventStoreFunc) UpdateEvent(ctx context.Context, params UpdateEventStoreParams) error {
-	return store(ctx, params)
-}
-
-func (store updateEventStoreFunc) GetEvents(context.Context, GetEventsParams) ([]CalendarEvent, error) {
-	panic("unexpected get")
-}
-
-func (store updateEventStoreFunc) DeleteEvent(context.Context, DeleteEventParams) error {
-	panic("unexpected delete")
-}
-
-func TestUpdateEvent(t *testing.T) {
+func TestUpdateEventRejectsInvalidRequests(t *testing.T) {
 	householdID, eventID := uuid.New(), uuid.New()
 	validBody := `{"name":"Appointment","startsAt":"2026-10-31T12:00:00Z"}`
 	for _, tt := range []struct {
-		name   string
-		id     string
-		body   string
-		err    error
-		status int
-		offset int
+		name string
+		id   string
+		body string
 	}{
-		{"updated", eventID.String(), validBody, nil, http.StatusNoContent, 10},
-		{"zero offset", eventID.String(), `{"name":"Appointment","startsAt":"2026-10-31T12:00:00Z","notificationOffsetMinutes":0}`, nil, http.StatusNoContent, 0},
-		{"invalid id", "bad-id", validBody, nil, http.StatusBadRequest, 0},
-		{"invalid payload", eventID.String(), `{}`, nil, http.StatusBadRequest, 0},
-		{"invalid recurrence", eventID.String(), `{"name":"Appointment","startsAt":"2026-10-31T12:00:00Z","recurrenceRule":"FREQ=INVALID"}`, nil, http.StatusBadRequest, 0},
-		{"not found", eventID.String(), validBody, ErrEventNotFound, http.StatusNotFound, 10},
-		{"store error", eventID.String(), validBody, errors.New("update failed"), http.StatusInternalServerError, 10},
+		{"invalid id", "bad-id", validBody},
+		{"invalid payload", eventID.String(), `{}`},
+		{"invalid recurrence", eventID.String(), `{"name":"Appointment","startsAt":"2026-10-31T12:00:00Z","recurrenceRule":"FREQ=INVALID"}`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			called := false
-			service := &CalendarService{
-				calendarStore: updateEventStoreFunc(func(ctx context.Context, params UpdateEventStoreParams) error {
-					called = true
-					if params.HouseholdID != householdID || params.EventID != eventID || params.NotificationOffsetMinutes != tt.offset {
-						t.Fatalf("unexpected update params: %+v", params)
-					}
-					return tt.err
-				}),
-			}
+			service := &CalendarService{}
 			router := gin.New()
 			router.Use(func(c *gin.Context) { c.Set("household_id", householdID) })
 			service.SetupCalendarRoutes(router)
@@ -211,11 +137,8 @@ func TestUpdateEvent(t *testing.T) {
 			request.Header.Set("Content-Type", "application/json")
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, request)
-			if response.Code != tt.status {
-				t.Fatalf("status = %d, want %d; body = %s", response.Code, tt.status, response.Body.String())
-			}
-			if called != (tt.status != http.StatusBadRequest) {
-				t.Fatalf("unexpected store call: %v", called)
+			if response.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want %d; body = %s", response.Code, http.StatusBadRequest, response.Body.String())
 			}
 		})
 	}

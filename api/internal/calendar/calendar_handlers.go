@@ -93,7 +93,7 @@ func (service *CalendarService) deleteEvent(c *gin.Context) {
 		return
 	}
 
-	err = service.calendarStore.DeleteEvent(c.Request.Context(), DeleteEventParams{
+	err = service.DeleteEvent(c.Request.Context(), DeleteEventParams{
 		HouseholdID: householdID,
 		EventID:     eventID,
 	})
