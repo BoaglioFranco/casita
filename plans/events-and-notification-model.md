@@ -151,8 +151,9 @@ workload advantage has been established.
 - **Transactional outbox.** The API writes each schedule message to its `outbox`
   table in the same transaction as the domain change (migration 004). Direct
   publishing to Kafka or HTTP is rejected: it is a dual write that loses or
-  invents messages on partial failure. The reader is still undecided:
-  Debezium + Kafka (preferred), or a polling relay. The table uses the Debezium
+  invents messages on partial failure. The reader is Debezium on Kafka Connect + Kafka
+  (decided 2026-12-06; see [outbox-reader-debezium-kafka.md](outbox-reader-debezium-kafka.md)
+  for the setup and message contract). The table uses the Debezium
   outbox router columns (`aggregate_type`, `aggregate_id` as the Kafka key,
   `event_type`, `payload`); snake_case names and `event_type` require explicit
   `table.field.*` connector settings.

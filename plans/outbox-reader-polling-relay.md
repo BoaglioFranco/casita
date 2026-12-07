@@ -1,7 +1,7 @@
 # Outbox reader option B: polling relay over HTTP
 
-Created: 2026-12-06. Status: proposal, not chosen.
-Compare with [outbox-reader-debezium-kafka.md](outbox-reader-debezium-kafka.md).
+Created: 2026-12-06. Status: **not chosen**. Debezium + Kafka was chosen
+instead: [outbox-reader-debezium-kafka.md](outbox-reader-debezium-kafka.md).
 Background and settled decisions: [events-and-notification-model.md](events-and-notification-model.md),
 section "Schedule ingestion decisions".
 

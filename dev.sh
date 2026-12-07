@@ -89,6 +89,15 @@ find_air() {
     fail 'Air is required: go install github.com/air-verse/air@latest'
 }
 
+# PUT creates the connector or updates its config, so this is safe on every start.
+register_connector() {
+    curl --fail --silent --show-error --max-time 10 -X PUT \
+        -H 'Content-Type: application/json' \
+        --data @"$project_root/debezium/casita-outbox-connector.json" \
+        http://127.0.0.1:8083/connectors/casita-outbox/config >/dev/null ||
+        { fail 'Could not register the Debezium outbox connector.'; return 1; }
+}
+
 show_session() {
     printf 'Development session: %s. UI: http://localhost:5173\n' "$session_name"
     if [[ "${1:-}" == --detach || ! -t 0 || ! -t 1 ]]; then
@@ -117,7 +126,8 @@ start_services() {
             return 1
         fi
     done
-    docker compose -f "$project_root/compose.yml" --project-directory "$project_root" up -d --wait postgres
+    docker compose -f "$project_root/compose.yml" --project-directory "$project_root" up -d --wait postgres kafka connect
+    register_connector
     [[ -z "${GOCACHE:-}" ]] || cache_env=(-e "GOCACHE=$GOCACHE")
     for service in api notifications ui; do
         if [[ "$service" == api ]]; then
@@ -148,7 +158,7 @@ stop_services() {
         sleep 0.1
     done
     if session_exists; then tmux kill-session -t "$session_name"; fi
-    printf 'Development servers stopped. PostgreSQL is still running; data is preserved.\n'
+    printf 'Development servers stopped. PostgreSQL, Kafka, and Kafka Connect are still running; data is preserved.\n'
 }
 
 run_service() {
