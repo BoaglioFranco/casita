@@ -131,7 +131,10 @@ start_services() {
     [[ -z "${GOCACHE:-}" ]] || cache_env=(-e "GOCACHE=$GOCACHE")
     for service in api notifications ui; do
         if [[ "$service" == api ]]; then
-            tmux new-session -d -s "$session_name" -n "$service" -c "$project_root" "${cache_env[@]}"
+            # Bash before 4.4 (macOS /bin/bash is 3.2) treats an empty "${array[@]}"
+            # as unbound under set -u; expand it only when it has elements.
+            tmux new-session -d -s "$session_name" -n "$service" -c "$project_root" \
+                ${cache_env[@]+"${cache_env[@]}"}
         else
             tmux new-window -d -t "$session_name:" -n "$service" -c "$project_root"
         fi

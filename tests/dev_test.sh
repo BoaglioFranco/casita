@@ -28,7 +28,8 @@ test_api_environment() {
     load_environment api
     [[ "$DATABASE_URL" == 'postgres://user:password@127.0.0.1:5432/casita?sslmode=disable' ]]
     [[ "$NOTIFICATIONS_SERVICE_URL" == http://localhost:2346 && "$PORT" == 2345 && "$ENV" == dev ]]
-    [[ ! -v VAPID_PUBLIC_KEY && ! -v VAPID_PRIVATE_KEY && ! -v VAPID_SUBSCRIBER ]]
+    # ${VAR+set} rather than -v, which needs bash 4.2 (macOS /bin/bash is 3.2).
+    [[ -z ${VAPID_PUBLIC_KEY+set} && -z ${VAPID_PRIVATE_KEY+set} && -z ${VAPID_SUBSCRIBER+set} ]]
     [[ $(export -p) == *'DATABASE_URL='* ]]
 }
 
@@ -87,7 +88,9 @@ test_notification_keys_required() {
     local missing_key
     for missing_key in VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY VAPID_SUBSCRIBER; do
         reset_fixture
-        sed -i "/^${missing_key}=/d" "$project_root/notifications/.env"
+        # GNU and BSD sed disagree on -i, so rewrite through a temporary file.
+        sed "/^${missing_key}=/d" "$project_root/notifications/.env" > "$fixture_root/env"
+        mv "$fixture_root/env" "$project_root/notifications/.env"
         export VAPID_PUBLIC_KEY=stale-public VAPID_PRIVATE_KEY=stale-private VAPID_SUBSCRIBER=stale-contact
         if load_environment notifications > "$fixture_root/error" 2>&1; then
             return 1
