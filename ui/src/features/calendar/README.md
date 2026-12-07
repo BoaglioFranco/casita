@@ -16,6 +16,16 @@ household from the authenticated user; calendar caches are partitioned by user I
 - `POST /calendar/events` accepts `name`, `description`,
   `startsAt`, `durationMinutes`, `notificationOffsetMinutes`, and `recurrenceRule`.
   Success is an empty `201`; the UI invalidates the current user's calendar queries.
+- `PUT /calendar/events/:id` accepts the same body and replaces the event;
+  `DELETE /calendar/events/:id` removes it. Both return an empty `204` and act on
+  the whole event, so for a repeating event they change or remove every
+  occurrence. The edit form is prefilled from `event` (the series anchor), not the
+  selected occurrence. Rules that match a Repeat preset select it; others open as
+  a custom rule. Durations outside the preset steps are added to the select.
+  Edit and delete are header icon actions in the details modal. Editing swaps the
+  same modal into the shared `EventForm`, so only one modal animates. Delete asks
+  for confirmation in the details modal and refetches even on failure,
+  so an event deleted elsewhere (`404`) disappears.
 - Local date/time inputs are converted to an ISO timestamp for writes. Occurrences
   are displayed in the viewer's timezone. Recurrence follows the backend's UTC
   rules and does not adjust for daylight saving changes.

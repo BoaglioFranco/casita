@@ -3,6 +3,7 @@ import { ActionIcon, NativeSelect, SimpleGrid, Stack, TextInput } from '@mantine
 import { TimePicker } from '@mantine/dates';
 import { Clock3 } from 'lucide-react';
 import { CalendarDateInput } from './CalendarDateInput';
+import { formatDuration } from './calendar-utils';
 import { durationOptions, repeatOptions } from './event-options';
 
 export function EventScheduleFields({
@@ -36,6 +37,10 @@ export function EventScheduleFields({
 }) {
   const [timeOpened, setTimeOpened] = useState(false);
   const [dateOpened, setDateOpened] = useState(false);
+  // An edited event may have a duration set outside the preset steps; keep it selectable.
+  const durations = durationOptions.some((option) => option.value === String(duration))
+    ? durationOptions
+    : [{ value: String(duration), label: formatDuration(duration) }, ...durationOptions];
 
   useEffect(() => {
     if (!active) {
@@ -118,7 +123,7 @@ export function EventScheduleFields({
           withAsterisk={false}
           size="md"
           radius="md"
-          data={durationOptions}
+          data={durations}
           value={String(duration)}
           onChange={(event) => onDurationChange(Number(event.currentTarget.value))}
           error={errors.duration}

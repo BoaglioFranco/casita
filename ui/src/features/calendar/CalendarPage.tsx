@@ -115,6 +115,10 @@ export function CalendarPage() {
     setCreateOpened(true);
   }
 
+  function toast(message: string) {
+    notifications.show({ message, autoClose: 2500, withCloseButton: false, role: 'status' });
+  }
+
   return (
     <Container
       component="main"
@@ -212,12 +216,7 @@ export function CalendarPage() {
         onCreated={(start) => {
           setCreateOpened(false);
           changeDate(start);
-          notifications.show({
-            message: 'Event created',
-            autoClose: 2500,
-            withCloseButton: false,
-            role: 'status',
-          });
+          toast('Event created');
         }}
       />
       <EventDetailsModal
@@ -225,6 +224,17 @@ export function CalendarPage() {
         opened={detailsOpened}
         onClose={() => setDetailsOpened(false)}
         onExited={() => setSelected(null)}
+        onEdited={(start) => {
+          setDetailsOpened(false);
+          // A repeating event's start is its series anchor, which may be far from
+          // the week being viewed, so stay put after editing one.
+          if (!selected?.event.recurrenceRule) changeDate(start);
+          toast('Event updated');
+        }}
+        onDeleted={() => {
+          setDetailsOpened(false);
+          toast('Event deleted');
+        }}
       />
     </Container>
   );

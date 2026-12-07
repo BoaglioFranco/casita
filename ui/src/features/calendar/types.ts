@@ -26,7 +26,7 @@ export type CalendarResponse = {
   occurrences: CalendarOccurrence[];
 };
 
-export type CreateEventInput = {
+export type EventInput = {
   name: string;
   description: string | null;
   startsAt: string;
