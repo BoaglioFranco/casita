@@ -9,7 +9,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-func (store *Store) GetDueJobs(ctx context.Context) ([]Job, error) {
+func (store *Store) GetDueJobs(ctx context.Context, limit int) ([]Job, error) {
 	jobs, err := gorm.G[Job](store.db, clause.Locking{
 		Strength: clause.LockingStrengthUpdate,
 		Options:  clause.LockingOptionsSkipLocked,
@@ -19,7 +19,7 @@ func (store *Store) GetDueJobs(ctx context.Context) ([]Job, error) {
 		Where("runs_at <= ?", time.Now()).
 		Order("runs_at ASC").
 		Order("id ASC").
-		Limit(100).
+		Limit(limit).
 		Find(ctx)
 
 	if err != nil {

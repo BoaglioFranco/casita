@@ -9,7 +9,10 @@ import (
 	"gorm.io/gorm"
 )
 
-const jobPollInterval = time.Minute
+const (
+	jobPollInterval = 30 * time.Second
+	jobBatchSize    = 100
+)
 
 type JobService struct {
 	store  *Store
@@ -31,11 +34,17 @@ func (service *JobService) Run(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if err := service.populateDeliveries(ctx); err != nil {
+		jobsProcessed, err := service.populateDeliveries(ctx)
+		if err != nil {
 			if ctx.Err() != nil {
 				return
 			}
 			service.logger.ErrorContext(ctx, "delivery population failed", "error", err)
+		}
+
+		// A full batch means more jobs may be due, so poll again immediately.
+		if jobsProcessed == jobBatchSize {
+			continue
 		}
 
 		select {
@@ -46,15 +55,18 @@ func (service *JobService) Run(ctx context.Context) {
 	}
 }
 
-func (service *JobService) populateDeliveries(ctx context.Context) error {
-	return service.store.WithTx(ctx, func(txStore *Store) error {
-		jobs, err := txStore.GetDueJobs(ctx)
+// populateDeliveries reports how many due jobs it expanded or cancelled.
+func (service *JobService) populateDeliveries(ctx context.Context) (int, error) {
+	jobsProcessed := 0
+	err := service.store.WithTx(ctx, func(txStore *Store) error {
+		jobs, err := txStore.GetDueJobs(ctx, jobBatchSize)
 		if err != nil {
 			return err
 		}
 		if len(jobs) == 0 {
 			return nil
 		}
+		jobsProcessed = len(jobs)
 
 		deliveries := make([]Delivery, 0)
 		updatedIDs := make([]uuid.UUID, 0)
@@ -100,4 +112,8 @@ func (service *JobService) populateDeliveries(ctx context.Context) error {
 
 		return nil
 	})
+	if err != nil {
+		return 0, err
+	}
+	return jobsProcessed, nil
 }

@@ -22,7 +22,7 @@ const (
 	deliverySendTimeout  = 20 * time.Second
 	maxRetryAfter        = time.Hour
 	deliveryBatchSize    = 5
-	deliveryPollInterval = time.Minute
+	deliveryPollInterval = 30 * time.Second
 	deliveryClaimLease   = 30 * time.Second
 	// Sending stops this long before the claim expires, so another worker
 	// cannot reclaim a delivery that is still being sent.
