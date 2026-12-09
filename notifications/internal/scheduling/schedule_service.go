@@ -11,6 +11,13 @@ import (
 	"gorm.io/gorm"
 )
 
+const (
+	jobGenerationHorizon = 7 * 24 * time.Hour
+	// Must be shorter than jobGenerationHorizon, or reminders near the end
+	// of one window are generated too late.
+	jobGenerationInterval = time.Hour
+)
+
 type ScheduleService struct {
 	store  *Store
 	logger *slog.Logger
@@ -25,7 +32,7 @@ func NewScheduleService(db *gorm.DB, logger *slog.Logger) *ScheduleService {
 
 func (service *ScheduleService) populateJobs(ctx context.Context) error {
 	startDate := time.Now()
-	endDate := startDate.Add(time.Hour * 24 * 7)
+	endDate := startDate.Add(jobGenerationHorizon)
 
 	schedules, err := service.store.GetSchedulesByDate(ctx, startDate, endDate)
 	if err != nil {
@@ -71,7 +78,55 @@ func (service *ScheduleService) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(time.Hour):
+		case <-time.After(jobGenerationInterval):
 		}
 	}
+}
+
+func (service *ScheduleService) ProcessSchedule(ctx context.Context, sch Schedule) error {
+	return service.store.WithTx(ctx, func(txStore *Store) error {
+		storedSch, err := txStore.GetScheduleForUpdate(ctx, sch.ScheduleID)
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		found := err == nil
+		if found && sch.ScheduleVersion <= storedSch.ScheduleVersion {
+			return nil
+		}
+		if sch.Deleted {
+			if !found {
+				return nil
+			}
+			return txStore.MarkScheduleDeleted(ctx, sch.ScheduleID, sch.ScheduleVersion)
+		}
+		sch.Notification.ID = storedSch.NotificationID
+		notification, err := txStore.UpsertNotification(ctx, sch.Notification)
+		if err != nil {
+			return err
+		}
+		sch.NotificationID = notification.ID
+		rowsAffected, err := txStore.UpsertSchedule(ctx, sch)
+		if err != nil {
+			return err
+		}
+		if rowsAffected != 1 {
+			return nil
+		}
+		err = txStore.UpdateScheduleRecipients(ctx, sch.ScheduleID, sch.Recipients)
+		if err != nil {
+			return err
+		}
+		if !sch.Deleted {
+			now := time.Now()
+			jobs, err := sch.Expand(now, now.Add(jobGenerationHorizon))
+			if err != nil {
+				return err
+			}
+			err = txStore.SaveJobs(ctx, jobs...)
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

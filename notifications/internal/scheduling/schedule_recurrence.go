@@ -29,12 +29,7 @@ func (schedule Schedule) Expand(lowerLimit time.Time, upperLimit time.Time) ([]J
 		}
 		return jobs, nil
 	}
-	options, err := rrule.StrToROption(*schedule.RecurrenceRule)
-	if err != nil {
-		return nil, err
-	}
-	options.Dtstart = schedule.StartsAt.UTC()
-	rule, err := rrule.NewRRule(*options)
+	rule, err := ParseRecurrenceRule(*schedule.RecurrenceRule, schedule.StartsAt)
 	if err != nil {
 		return nil, err
 	}
@@ -53,6 +48,16 @@ func (schedule Schedule) Expand(lowerLimit time.Time, upperLimit time.Time) ([]J
 		}
 	}
 	return jobs, nil
+}
+
+// ParseRecurrenceRule parses an RRULE whose occurrences start at startsAt.
+func ParseRecurrenceRule(recurrenceRule string, startsAt time.Time) (*rrule.RRule, error) {
+	options, err := rrule.StrToROption(recurrenceRule)
+	if err != nil {
+		return nil, err
+	}
+	options.Dtstart = startsAt.UTC()
+	return rrule.NewRRule(*options)
 }
 
 func reminderTime(s Schedule) time.Time {

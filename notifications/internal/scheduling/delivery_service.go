@@ -17,11 +17,16 @@ import (
 )
 
 const (
-	maxDeliveryAttempts = 5
-	deliveryRetryDelay  = time.Minute
-	deliverySendTimeout = 20 * time.Second
-	maxRetryAfter       = time.Hour
-	deliveryBatchSize   = 5
+	maxDeliveryAttempts  = 5
+	deliveryRetryDelay   = time.Minute
+	deliverySendTimeout  = 20 * time.Second
+	maxRetryAfter        = time.Hour
+	deliveryBatchSize    = 5
+	deliveryPollInterval = time.Minute
+	deliveryClaimLease   = 30 * time.Second
+	// Sending stops this long before the claim expires, so another worker
+	// cannot reclaim a delivery that is still being sent.
+	deliveryClaimMargin = 5 * time.Second
 )
 
 type DeliveryService struct {
@@ -66,7 +71,7 @@ func (service *DeliveryService) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(time.Minute):
+		case <-time.After(deliveryPollInterval):
 		}
 	}
 }
@@ -87,7 +92,7 @@ func (service *DeliveryService) claimDeliveries(ctx context.Context) ([]Delivery
 			del.AttemptCount += 1
 			del.Status = DeliveryProcessing
 			del.ClaimToken = new(uuid.New())
-			del.ClaimedUntil = new(time.Now().Add(time.Second * 30))
+			del.ClaimedUntil = new(time.Now().Add(deliveryClaimLease))
 
 			err = txStore.UpdateDelivery(ctx, *del)
 			if err != nil {
@@ -132,7 +137,7 @@ func (service *DeliveryService) processDelivery(ctx context.Context, delivery De
 		sendErr = fmt.Errorf("delivery exceeded %d attempts", maxDeliveryAttempts)
 	} else {
 		deadline := time.Now().Add(deliverySendTimeout)
-		claimDeadline := delivery.ClaimedUntil.Add(-5 * time.Second)
+		claimDeadline := delivery.ClaimedUntil.Add(-deliveryClaimMargin)
 		if claimDeadline.Before(deadline) {
 			deadline = claimDeadline
 		}

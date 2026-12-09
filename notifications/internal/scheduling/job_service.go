@@ -9,6 +9,8 @@ import (
 	"gorm.io/gorm"
 )
 
+const jobPollInterval = time.Minute
+
 type JobService struct {
 	store  *Store
 	logger *slog.Logger
@@ -39,7 +41,7 @@ func (service *JobService) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(time.Minute):
+		case <-time.After(jobPollInterval):
 		}
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/BoaglioFranco/casita/notifications/internal/auth"
+	"github.com/BoaglioFranco/casita/notifications/internal/consumer"
 	"github.com/BoaglioFranco/casita/notifications/internal/database"
 	"github.com/BoaglioFranco/casita/notifications/internal/migrations"
 	"github.com/BoaglioFranco/casita/notifications/internal/scheduling"
@@ -41,6 +42,17 @@ func main() {
 		logger.Error("DATABASE_URL is required")
 		os.Exit(1)
 	}
+	var kafkaBrokers []string
+	for _, broker := range strings.Split(os.Getenv("KAFKA_BROKERS"), ",") {
+		if broker = strings.TrimSpace(broker); broker != "" {
+			kafkaBrokers = append(kafkaBrokers, broker)
+		}
+	}
+	if len(kafkaBrokers) == 0 {
+		logger.Error("KAFKA_BROKERS is required")
+		os.Exit(1)
+	}
+
 	db, err := database.New(context.Background(), databaseURL)
 	if err != nil {
 		logger.Error("failed to open database", "error", err)
@@ -71,12 +83,25 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	service := subscriptions.NewNotificationService(db, os.Getenv("VAPID_PUBLIC_KEY"), os.Getenv("VAPID_PRIVATE_KEY"), vapidSubscriber)
+	service := subscriptions.NewNotificationService(
+		db,
+		os.Getenv("VAPID_PUBLIC_KEY"),
+		os.Getenv("VAPID_PRIVATE_KEY"),
+		vapidSubscriber,
+	)
+
+	scheduleService := scheduling.NewScheduleService(gormDB, logger)
 
 	schedulerDone := make(chan struct{})
 	go func() {
 		defer close(schedulerDone)
-		scheduling.Run(ctx, gormDB, logger, service)
+		scheduling.Run(ctx, gormDB, logger, scheduleService, service)
+	}()
+
+	consumerDone := make(chan struct{})
+	go func() {
+		defer close(consumerDone)
+		consumer.Run(ctx, kafkaBrokers, logger, scheduleService)
 	}()
 
 	router := gin.Default()
@@ -112,7 +137,7 @@ func main() {
 			os.Exit(1)
 		}
 	}
-	// Cancel the scheduler and restore normal signal handling for a second signal.
+	// Cancel the scheduler and the consumer, and restore normal signal handling for a second signal.
 	stop()
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -127,6 +152,13 @@ func main() {
 	case <-schedulerDone:
 	case <-shutdownCtx.Done():
 		logger.Error("scheduler shutdown timed out", "error", shutdownCtx.Err())
+		os.Exit(1)
+	}
+
+	select {
+	case <-consumerDone:
+	case <-shutdownCtx.Done():
+		logger.Error("consumer shutdown timed out", "error", shutdownCtx.Err())
 		os.Exit(1)
 	}
 }

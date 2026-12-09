@@ -10,8 +10,13 @@ import (
 )
 
 // Run starts all workers and waits for them to stop when ctx is canceled.
-func Run(ctx context.Context, db *gorm.DB, logger *slog.Logger, sender *subscriptions.NotificationService) {
-	scheduleService := NewScheduleService(db, logger)
+func Run(
+	ctx context.Context,
+	db *gorm.DB,
+	logger *slog.Logger,
+	scheduleService *ScheduleService,
+	sender *subscriptions.NotificationService,
+) {
 	jobService := NewJobService(db, logger)
 	deliveryService := NewDeliveryService(db, logger, sender)
 
