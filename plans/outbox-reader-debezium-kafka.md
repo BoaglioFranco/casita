@@ -1,7 +1,8 @@
 # Outbox reader: Debezium + Kafka
 
 Created: 2026-12-06. Status: **chosen**. Infrastructure built and deployed
-2026-12-07; Go consumer not started. The alternative was
+2026-12-07; Go consumer and ingest built 2026-12-09; outbox cleanup not
+started. The alternative was
 [outbox-reader-polling-relay.md](outbox-reader-polling-relay.md).
 Background and settled decisions: [events-and-notification-model.md](events-and-notification-model.md),
 section "Schedule ingestion decisions".
@@ -119,12 +120,9 @@ In one notification-service transaction:
 - Expand jobs for the changed schedule immediately (now → generation horizon),
   so a reminder due before the next hourly generation run is not missed. Jobs
   for old versions are already cancelled by the job worker's version check.
-- **Schema issue:** `notification_schedules` has `NOT NULL` `starts_at`,
-  `reminder_offset_minutes`, and `notification_id`, so a deleted snapshot for a
-  schedule never seen before cannot be stored. Needs a migration (nullable
-  columns with a `CHECK` that they are set unless `deleted`). With per-key Kafka
-  ordering this case is rare, but redelivery after offset loss can still cause
-  it.
+- A deleted snapshot for a schedule that was never stored is acknowledged and
+  skipped: there is nothing to cancel, and per-key ordering means no older
+  version of it can arrive afterwards. No schema change is needed.
 
 ### 3. Outbox cleanup (API)
 
